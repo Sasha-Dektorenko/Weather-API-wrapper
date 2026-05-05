@@ -1,1 +1,1 @@
-from .weather_schemas import currentWeather
+from .weather_schemas import DailyWeather, HourlyWeather, CurrentWeather, WeeklyWeather

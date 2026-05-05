@@ -6,7 +6,8 @@ class Settings(BaseSettings):
     project_name: str = ""
     redis_host: str = ""
     redis_port: int = 0
-    cache_expiration: int = 0 
+    short_cache_expiration: int = 0
+    long_cache_expiration: int = 0
 
     model_config = SettingsConfigDict(
         env_file=".env",
