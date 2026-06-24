@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     project_name: str = ""
     redis_host: str = ""
     redis_port: int = 0
+    redis_url: str = ""
     short_cache_expiration: int = 0
     long_cache_expiration: int = 0
 

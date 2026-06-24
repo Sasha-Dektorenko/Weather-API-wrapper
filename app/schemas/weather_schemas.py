@@ -33,8 +33,26 @@ class CurrentWeather(BaseModel):
         "from_attributes": True,
         "extra": "ignore",
         "str_strip_whitespace": True,
-        "populate_by_name": True
-                    }
+        "populate_by_name": True,
+        "json_schema_extra": {
+            "example": {
+                "city": "Kyiv",
+                "datetime": "2026-06-24T12:00:00",
+                "temp": 25.5,
+                "feelslike": 26.0,
+                "humidity": 45.0,
+                "windspeed": 10.5,
+                "sunrise": "2026-06-24T05:00:00",
+                "sunset": "2026-06-24T21:00:00",
+                "visibility": 10.0,
+                "uvindex": 5,
+                "conditions": "Clear",
+                "icon": "clear-day",
+                "hourly": [],
+                "source": "api"
+            }
+        }
+    }
     
 class DailyWeather(BaseModel):
     city: str = Field(..., description="City name")
@@ -54,10 +72,25 @@ class DailyWeather(BaseModel):
     model_config = {
         "from_attributes": True,
         "populate_by_name": True,
-        "extra": "ignore"
+        "extra": "ignore",
+        "json_schema_extra": {
+            "example": {
+                "city": "Kyiv",
+                "datetime": "2026-06-24",
+                "tempmax": 28.0,
+                "tempmin": 18.0,
+                "temp": 23.0,
+                "humidity": 50.0,
+                "windspeed": 12.0,
+                "sunrise": "2026-06-24T05:00:00",
+                "sunset": "2026-06-24T21:00:00",
+                "conditions": "Partially cloudy",
+                "icon": "partly-cloudy-day",
+                "hourly": [],
+                "source": "api"
+            }
+        }
     }
-    
-from pydantic import BaseModel, Field
 
 class ShortDayWeather(BaseModel):
     date: str = Field(..., description="Date in YYYY-MM-DD format", alias="datetime")
@@ -79,5 +112,20 @@ class WeeklyWeather(BaseModel):
 
     model_config = {
         "populate_by_name": True,
-        "extra": "ignore"
+        "extra": "ignore",
+        "json_schema_extra": {
+            "example": {
+                "city": "Kyiv",
+                "days": [
+                    {
+                        "datetime": "2026-06-24",
+                        "tempmax": 28.0,
+                        "tempmin": 18.0,
+                        "conditions": "Partially cloudy",
+                        "icon": "partly-cloudy-day"
+                    }
+                ],
+                "source": "api"
+            }
+        }
     }

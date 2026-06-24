@@ -1,10 +1,11 @@
 from ..clients.weather_client import WeatherClient, get_weather_client
 from fastapi import Depends
-from ..schemas import DailyWeather, HourlyWeather, CurrentWeather, WeeklyWeather
+from ..schemas import DailyWeather, CurrentWeather, WeeklyWeather
 from ..clients.redis_client import get_redis_client
 import redis.asyncio as redis
 from ..core.config import settings
 import json
+from loguru import logger
 
 def get_weather_service(weather_client: WeatherClient = Depends(get_weather_client), 
                         redis_client: redis.Redis = Depends(get_redis_client)) -> "WeatherService":
@@ -20,9 +21,9 @@ class WeatherService:
         city_key = f"weather:{city.lower()}"
         raw_key = f"weather:raw_full:{city.lower()}"
         
-        # 1. Перевіряємо швидкий кеш (повна модель)
         cached_data = await self.redis_client.get(city_key)
         if cached_data:
+            logger.info(f"Current weather for {city} served from fast cache")
             weather = CurrentWeather.model_validate_json(cached_data)
             weather.source = "cache"
             return weather
@@ -31,22 +32,22 @@ class WeatherService:
         first_day = {}
         current_conditions = {}
 
-        # 2. Перевіряємо глибокий кеш (raw_full)
         raw_data_json = await self.redis_client.get(raw_key)
         if raw_data_json:
+            logger.info(f"Current weather for {city} served from deep raw cache")
             raw_data = json.loads(raw_data_json)
             city_name = raw_data.get("address", city)
             current_conditions = raw_data.get("currentConditions", {})
             first_day = raw_data.get("days", [{}])[0]
             source = "cache (raw)"
         else:
-            # 3. Якщо нічого немає — йдемо в API
+            logger.info(f"Fetching current weather for {city} from external API")
             weather_data = await self.weather_client.get_weather(city)
             city_name = weather_data.get("address", city)
             current_conditions = weather_data.get("currentConditions", {})
-            first_day = weather_data.get("days", [{}])[0]
+            days = weather_data.get("days", [{}])
+            first_day = days[0] if days else {}
         
-        # Використовуємо Pydantic для валідації та мапінгу
         data_to_return = CurrentWeather.model_validate({
             **current_conditions,
             "city": city_name,
@@ -55,10 +56,9 @@ class WeatherService:
             "source": source
         })
         
-        # Зберігаємо готову модель у швидкий кеш
         await self.redis_client.setex(
             city_key, 
-            settings.short_cache_expiration, # використовуємо єдину змінну для 20 хв
+            settings.short_cache_expiration,
             value=data_to_return.model_dump_json()
         )
         
@@ -91,7 +91,11 @@ class WeatherService:
         if not daily_data:
             weather_data = await self.weather_client.get_weather(city, date)
             city_name = weather_data.get("address", city)
-            daily_data = weather_data.get("days", [])[0] 
+            days = weather_data.get("days", [])
+            if not days:
+                from ..core.exceptions import ResourceNotFoundException
+                raise ResourceNotFoundException(f"No daily data found for {date}")
+            daily_data = days[0] 
             
             
         weather_payload = {
@@ -112,13 +116,14 @@ class WeatherService:
         
         return data_to_return
     
-    async def get_week_forecast(self, city: str) -> WeeklyWeather:
-            city_key = f"weather:weekly:{city.lower()}"
+    async def get_week_forecast(self, city: str, days: int = 15) -> WeeklyWeather:
+            city_key = f"weather:weekly:{city.lower()}:{days}"
             raw_key = f"weather:raw_full:{city.lower()}"
             
         
             cached_model_json = await self.redis_client.get(city_key)
             if cached_model_json:
+                logger.info(f"Forecast for {city} ({days} days) served from fast cache")
                 weekly_weather = WeeklyWeather.model_validate_json(cached_model_json)
                 weekly_weather.source = "cache (model)"
                 return weekly_weather
@@ -127,11 +132,13 @@ class WeatherService:
             source = "api"
             
             if raw_data_json:
+                logger.info(f"Forecast for {city} served from deep raw cache")
                 raw_data = json.loads(raw_data_json)
                 city_name = raw_data.get("address", city)
-                days_data = raw_data.get("days", [])
+                days_data = raw_data.get("days", [])[:days]
                 source = "cache (raw)"
             else:
+                logger.info(f"Fetching forecast for {city} from external API")
                 weather_data = await self.weather_client.get_weather(city)
                 city_name = weather_data.get("address", city)
                 days_data = weather_data.get("days", [])
@@ -141,6 +148,7 @@ class WeatherService:
                     settings.long_cache_expiration,
                     value=json.dumps(weather_data)
                 )
+                days_data = days_data[:days]
                 
             weather_payload = {
                 "city": city_name,
@@ -157,14 +165,3 @@ class WeatherService:
             )
             
             return data_to_return
-                
-            
-                
-            
-    
-
-            
-            
-            
-            
-            
